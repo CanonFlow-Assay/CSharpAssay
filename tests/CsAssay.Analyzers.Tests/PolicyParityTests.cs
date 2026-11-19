@@ -59,6 +59,28 @@ public sealed class PolicyParityTests
     }
 
     [Theory]
+    [InlineData("CSAU0004", "Required rule is not admitted")]
+    [InlineData("CSAI9999", "Required rule is not in the catalogue")]
+    public async Task Enforced_build_rejects_unavailable_required_rules(string id, string reason)
+    {
+        var policy = "{\"release\":{\"requiredRules\":[\"" + id + "\"]}}";
+        Assert.Contains(await Analyze(policy, "namespace App.Domain; public sealed record Order(int Count);"),
+            finding => finding.Id == "CSAP0001" && finding.Severity == DiagnosticSeverity.Error &&
+                finding.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains(reason + ": " + id, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("App.Renamed", "App.Domain")]
+    [InlineData("App.Domain", "App.Domain.Persistence")]
+    public async Task Explicit_core_project_requires_a_namespace_that_enforces_core_rules(string coreNamespace, string sourceNamespace)
+    {
+        var policy = $$$"""{"boundaries":{"coreProjects":["Domain.csproj"],"coreNamespaces":["{{{coreNamespace}}}"],"shellNamespaces":["App.Domain.Persistence"]}}""";
+        var diagnostics = await Analyze(policy, "namespace " + sourceNamespace + "; public sealed record Order(int Count);");
+        Assert.Contains(diagnostics, finding => finding.Id == "CSAP0001" && finding.Severity == DiagnosticSeverity.Error &&
+            finding.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("No core namespace", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("none")]
     [InlineData("silent")]
     [InlineData("warning")]

@@ -36,18 +36,21 @@ internal sealed class AnalysisPolicySession
     private readonly string evaluationDate;
     private readonly BoundaryDecision projectBoundary;
 
-    private AnalysisPolicySession(Compilation compilation, AnalyzerOptions options, AnalysisPolicyContext host, string failure)
+    private AnalysisPolicySession(Compilation compilation, AnalyzerOptions options, AnalysisPolicyContext host, string failure, bool buildHost)
     {
         this.compilation = compilation;
         this.options = options;
         Host = host;
-        Failure = failure;
         projectIdentity = Relative(host.ProjectPath);
         resolveNamespace = host.Evaluation.RequiresNamespaceEvaluation(projectIdentity);
         evaluationDate = PolicyEvaluation.EvaluationDateText(host.UtcEvaluationDate);
         declaresCoreNamespace = resolveNamespace && !host.Evaluation.Policy.Boundaries.CoreNamespaces.IsDefaultOrEmpty &&
-            Namespaces(compilation.Assembly.GlobalNamespace).Any(name => PolicyEvaluation.MatchesNamespace(name, host.Evaluation.Policy.Boundaries.CoreNamespaces));
+            host.Evaluation.HasCoreNamespace(projectIdentity, NamespacesWithTypes(compilation.Assembly.GlobalNamespace));
         projectBoundary = host.Evaluation.Classify(projectIdentity, "", false, declaresCoreNamespace);
+        var requiresCoreNamespace = buildHost && host.Enforce && host.Evaluation.RequiresCoreNamespaceObservation(projectIdentity);
+        Failure = requiresCoreNamespace && !declaresCoreNamespace && failure.Length == 0
+            ? "No core namespace containing a type was observed in the declared core project " + projectIdentity + "."
+            : failure;
     }
 
     public AnalysisPolicyContext Host { get; }
@@ -55,7 +58,7 @@ internal sealed class AnalysisPolicySession
 
     public static AnalysisPolicySession Create(Compilation compilation, AnalyzerOptions options, AnalysisPolicyContext? supplied, CancellationToken cancellationToken)
     {
-        if (supplied is not null) { return new(compilation, options, supplied, ""); }
+        if (supplied is not null) { return new(compilation, options, supplied, "", buildHost: false); }
         var date = DateOnly.FromDateTime(TimeProvider.System.GetUtcNow().UtcDateTime);
         var global = options.AnalyzerConfigOptionsProvider.GlobalOptions;
         string Property(string name) => global.TryGetValue("build_property." + name, out var value) ? value : "";
@@ -98,10 +101,23 @@ internal sealed class AnalysisPolicySession
             failure = "Policy could not be loaded: " + exception.Message;
         }
 
+        if (enforce && failure.Length == 0)
+        {
+            var requiredRuleProblems = policy.Release.RequiredRules.Order(StringComparer.Ordinal)
+                .Select(id => RuleCatalogue.Find(id) switch
+                {
+                    Presence<RuleRecord>.Absent => "Required rule is not in the catalogue: " + id,
+                    Presence<RuleRecord>.Present { Value.Status: not RuleStatus.Admitted } => "Required rule is not admitted: " + id,
+                    Presence<RuleRecord>.Present found when !found.Value.Profiles.Contains(EffectiveProfile.Native) => "Required rule does not apply to the native profile: " + id,
+                    _ => ""
+                });
+            failure = string.Join(". ", requiredRuleProblems.Where(message => message.Length != 0));
+        }
+
         var evaluation = PolicyEvaluation.Normalize(policy, RuleCatalogue.All.Select(rule => rule.Id).ToImmutableArray(), OperatingSystem.IsWindows());
         return new(compilation, options, new(evaluation, root, project,
             Property("MSBuildProjectName") is { Length: > 0 } name ? name : compilation.AssemblyName ?? "",
-            Property("TargetFramework"), date, enforce, origin, textHash), failure);
+            Property("TargetFramework"), date, enforce, origin, textHash), failure, buildHost: true);
     }
 
     public string NamespaceOf(ISymbol? symbol) => !resolveNamespace ? "" :
@@ -203,12 +219,12 @@ internal sealed class AnalysisPolicySession
     private string Relative(string path) => string.IsNullOrEmpty(path) ? "" :
         Fingerprints.NormalizePath(string.IsNullOrEmpty(Host.PolicyRoot) ? path : Path.GetRelativePath(Host.PolicyRoot, path));
 
-    private static IEnumerable<string> Namespaces(INamespaceSymbol root)
+    private static IEnumerable<string> NamespacesWithTypes(INamespaceSymbol root)
     {
         foreach (var child in root.GetNamespaceMembers())
         {
-            yield return child.ToDisplayString();
-            foreach (var nested in Namespaces(child)) { yield return nested; }
+            if (child.GetTypeMembers().Length > 0) { yield return child.ToDisplayString(); }
+            foreach (var nested in NamespacesWithTypes(child)) { yield return nested; }
         }
     }
 }

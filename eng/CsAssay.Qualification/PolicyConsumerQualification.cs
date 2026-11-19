@@ -92,6 +92,23 @@ internal static class PolicyConsumerQualification
             File.WriteAllText(invalid, "{");
             await Case("invalid-policy-build-blocks", Build(invalid), 1, "error CSAP0001");
             await Case("missing-policy-build-blocks", Build(Path.Combine(fixture, "absent.csassay.json")), 1, "error CSAP0001");
+
+            var prototype = Path.Combine(fixture, "prototype-required.csassay.json");
+            File.WriteAllText(prototype, """
+                {"release":{"requiredRules":["CSAU0004"]},"boundaries":{"shellProjects":["AnalyzerConsumer.csproj"]}}
+                """);
+            await Case("prototype-requirement-build-blocks", Build(prototype), 1, "Required rule is not admitted: CSAU0004");
+            await Case("prototype-requirement-verify-incomplete", [tool, "verify", project, "--policy", prototype,
+                "--json", Path.Combine(output, "prototype-required.json")], 2, "CSASSAY-REQUIRED-RULE-NOT-ADMITTED");
+
+            var staleScope = Path.Combine(fixture, "core-namespace-unobserved.csassay.json");
+            File.WriteAllText(staleScope, """
+                {"release":{"requiredRules":["CSAN0004"]},"boundaries":{"coreProjects":["AnalyzerConsumer.csproj"],"coreNamespaces":["Former.Domain"]}}
+                """);
+            await Case("unobserved-core-namespace-build-blocks", Build(staleScope), 1, "No core namespace");
+            await Case("unobserved-core-namespace-verify-incomplete", [tool, "verify", project, "--policy", staleScope,
+                "--json", Path.Combine(output, "core-namespace-unobserved.json")], 2, "CSASSAY-CORE-NAMESPACE-UNOBSERVED");
+
             var editorconfig = Path.Combine(fixture, ".editorconfig");
             File.WriteAllText(editorconfig, "root = true\n[*.cs]\ndotnet_diagnostic.CSAN0004.severity = none\ndotnet_diagnostic.CSAP0001.severity = none\n");
             await Case("editorconfig-cannot-hide-integrity", Build(core), 1, "error CSAP0001");

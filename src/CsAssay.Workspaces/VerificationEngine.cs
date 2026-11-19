@@ -101,7 +101,8 @@ public static class VerificationEngine
                 failures);
         }
 
-        var unmatchedProjects = normalizedPolicy.UnmatchedProjects(workspaceResult.Compilations.Select(unit => RelativizePath(unit.ProjectPath, policyRoot)));
+        string PolicyProjectIdentity(WorkspaceCompilation unit) => Fingerprints.NormalizePath(Path.GetRelativePath(policyRoot, unit.ProjectPath));
+        var unmatchedProjects = normalizedPolicy.UnmatchedProjects(workspaceResult.Compilations.Select(PolicyProjectIdentity));
         var solutionScope = Path.GetExtension(fullInputPath) is ".sln" or ".slnx";
         foreach (var selector in unmatchedProjects)
         {
@@ -126,6 +127,16 @@ public static class VerificationEngine
         foreach (var unit in workspaceResult.Compilations)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var projectIdentity = PolicyProjectIdentity(unit);
+            if (normalizedPolicy.RequiresCoreNamespaceObservation(projectIdentity) &&
+                !normalizedPolicy.HasCoreNamespace(projectIdentity, EnumerateNamespaces(unit.Compilation.Assembly.GlobalNamespace)
+                    .Where(symbol => symbol.GetTypeMembers().Length > 0).Select(symbol => symbol.ToDisplayString())))
+            {
+                missing.Add(new MissingEvidence("CSASSAY-CORE-NAMESPACE-UNOBSERVED",
+                    "No core namespace containing a type was observed in the declared core project " + projectIdentity + ".",
+                    unit.Name, unit.TargetFramework));
+            }
+
             var negotiation = ProfileNegotiator.Negotiate(
                 policy.Profile,
                 unit,

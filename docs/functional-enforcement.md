@@ -16,7 +16,16 @@ project policy and executed evidence jointly define the actual guarantees.
 
 Only the seven catalogue-admitted rules can supply admitted blocking evidence.
 No prototype is promoted by naming a functional profile or selecting native
-unions. For a new application declare its domain/shell boundary, requirements,
+unions. An enforced analyzer build rejects a policy that requires a prototype
+or unknown rule. `verify` records the unavailable requirement in the receipt.
+
+When a policy selects both a core project and core namespaces, each evaluated
+compilation of that project must contain a type in a namespace with core
+disposition. A namespace rename or a shell exception that leaves the project
+with no core type makes `verify` incomplete. The build reports `CSAP0001`.
+Projects selected as shell retain their existing advisory behavior.
+
+For a new application declare its domain/shell boundary, requirements,
 expected public contract and executed test/worker obligations. Keep missing,
 unsupported, stale and interrupted states visible. Absence of a finding does
 not prove absence of all effects, defects or compatibility breaks.

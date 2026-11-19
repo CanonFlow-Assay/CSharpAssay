@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CsAssay.Domain;
 using CsAssay.Reporting;
 using CsAssay.Workspaces;
@@ -309,6 +310,39 @@ public sealed class VerificationIntegrationTests
             finding =>
                 finding.RuleId == "CSAI0001" &&
                 finding.Disposition == RuleDisposition.Block);
+    }
+
+    [Theory]
+    [InlineData("Qualification.BlockingFinding", AssayVerdictKind.Fail, RuleDisposition.Block)]
+    [InlineData("Qualification.Renamed", AssayVerdictKind.Inconclusive, RuleDisposition.Advise)]
+    public async Task Explicit_core_project_cannot_verify_after_its_core_namespace_disappears(
+        string coreNamespace, AssayVerdictKind expected, RuleDisposition disposition)
+    {
+        var root = FindRoot();
+        var project = Path.Combine(root, "specimens", "Projects", "BlockingFinding", "BlockingFinding.csproj");
+        var fixture = Directory.CreateTempSubdirectory("csassay-core-scope-");
+        try
+        {
+            var policy = Path.Combine(fixture.FullName, ".csassay.json");
+            var selector = JsonSerializer.Serialize(Path.GetRelativePath(fixture.FullName, project));
+            File.WriteAllText(policy, $$$"""
+                {"release":{"requiredRules":["CSAI0001"]},
+                  "boundaries":{"coreProjects":[{{{selector}}}],"coreNamespaces":["{{{coreNamespace}}}"]}}
+                """);
+            var result = await VerifyFixtureAsync("BlockingFinding", Presence.Of(policy));
+
+            Assert.Equal(expected, result.Verdict.Kind);
+            Assert.Contains(result.Verdict.Evidence.Findings, finding => finding.RuleId == "CSAI0001" && finding.Disposition == disposition);
+            if (expected == AssayVerdictKind.Inconclusive)
+            {
+                Assert.False(result.Verdict.Evidence.IsAuthoritative);
+                Assert.Contains(result.Verdict.Evidence.Missing, item => item.Code == "CSASSAY-CORE-NAMESPACE-UNOBSERVED" && item.Project == "BlockingFinding");
+            }
+        }
+        finally
+        {
+            fixture.Delete(recursive: true);
+        }
     }
 
     private static Task<VerificationResult> VerifyFixtureAsync(

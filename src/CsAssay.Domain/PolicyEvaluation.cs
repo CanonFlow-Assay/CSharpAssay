@@ -118,6 +118,12 @@ public sealed class PolicyEvaluation
         (coreProjects.Count == 0 || coreProjects.Contains(NormalizeProject(project))) &&
         (!Policy.Boundaries.CoreNamespaces.IsDefaultOrEmpty || !Policy.Boundaries.ShellNamespaces.IsDefaultOrEmpty);
 
+    public bool RequiresCoreNamespaceObservation(string project) =>
+        !Policy.Boundaries.CoreNamespaces.IsDefaultOrEmpty && coreProjects.Contains(NormalizeProject(project));
+
+    public bool HasCoreNamespace(string project, IEnumerable<string> namespaces) =>
+        namespaces.Any(name => Classify(project, name, hasSourceLocation: true, declaresCoreNamespace: false).UsesCoreDisposition);
+
     public static RuleDisposition Disposition(string ruleId, RuleDisposition declared, BoundaryDecision boundary) =>
         ruleId == "CSAP0001" || boundary.UsesCoreDisposition ? declared : RuleDisposition.Advise;
 

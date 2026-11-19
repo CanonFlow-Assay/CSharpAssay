@@ -30,6 +30,9 @@ policy. The package supplies the nearest ancestor .csassay.json as an Additional
 or accepts an explicit CsAssayPolicyPath. Selected shell findings remain visible
 warnings even under global warnings-as-errors; core blockers are
 errors. Malformed policy and suppression/nullable-flow integrity failures block.
+An enforced build also rejects an unavailable required rule and an explicitly
+selected core project with no type in a configured core namespace after shell
+exceptions are applied.
 Accepted grants remain observations and do not authenticate human approval.
 
 The authoritative CLI remains required for evaluated graph, all target frameworks,
