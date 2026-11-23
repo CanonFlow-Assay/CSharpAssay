@@ -188,6 +188,16 @@
       "findingCount": 0
     },
     {
+      "ruleId": "CSAE0003",
+      "status": "not-observed",
+      "reason": "Added after the recorded corpus run. Real-world precision has not been adjudicated."
+    },
+    {
+      "ruleId": "CSAE0004",
+      "status": "not-observed",
+      "reason": "Added after the recorded corpus run. Real-world precision has not been adjudicated."
+    },
+    {
       "ruleId": "CSAI0003",
       "status": "phase6-advisory-unqualified",
       "findingCount": 0

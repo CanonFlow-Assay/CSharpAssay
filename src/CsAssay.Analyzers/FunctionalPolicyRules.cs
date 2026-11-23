@@ -49,6 +49,11 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
 
     public void Register(CompilationStartAnalysisContext context)
     {
+        if (policy.HasDeclaredCore)
+        {
+            new CoreEffectRules(policy, context.Compilation).Register(context);
+        }
+
         context.RegisterCompilationEndAction(AnalyzeNullableCompilation);
         context.RegisterCompilationEndAction(policy.Complete);
         context.RegisterSyntaxNodeAction(

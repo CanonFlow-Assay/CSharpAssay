@@ -12,6 +12,8 @@ public static class RuleIds
     public const string MutableShellLeakage = "CSAI0003";
     public const string SwallowedException = "CSAE0001";
     public const string CoreBoundaryException = "CSAE0002";
+    public const string AmbientCoreInput = "CSAE0003";
+    public const string DirectCoreIo = "CSAE0004";
     public const string FunctionCandidate = "CSAF0001";
     public const string LoopPipelineOpportunity = "CSAF0002";
     public const string PrimitiveObsession = "CSAD0001";

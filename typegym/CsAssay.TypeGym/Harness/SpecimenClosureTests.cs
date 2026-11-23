@@ -7,6 +7,7 @@ using CsAssay.SdkAdapter;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace CsAssay.TypeGym;
 
@@ -39,6 +40,14 @@ public sealed class SpecimenClosureTests
             var id = RequiredString(entry, "id");
             var capability = RequiredString(entry, "capability");
             var options = ReadOptions(entry);
+            var additionalFiles = ImmutableArray<AdditionalText>.Empty;
+            if (entry.TryGetProperty("policy", out _))
+            {
+                var path = Path.Combine(root, RequiredString(entry, "policy"));
+                options.Add("build_property.CsAssayPolicyPath", path);
+                additionalFiles = [new SpecimenPolicy(path, SourceText.From(File.ReadAllText(path)))];
+            }
+
             var rule = RuleCatalogue.Find(id) switch
             {
                 CsAssay.Domain.Presence<RuleRecord>.Present found => found.Value,
@@ -59,7 +68,7 @@ public sealed class SpecimenClosureTests
             {
                 var violation = await AnalyzeAsync(
                     Path.Combine(root, RequiredString(entry, "violation")),
-                    options);
+                    options, additionalFiles);
                 Assert.Contains(violation, diagnostic => diagnostic.Id == id);
                 Assert.DoesNotContain(
                     violation,
@@ -67,7 +76,7 @@ public sealed class SpecimenClosureTests
 
                 var compliant = await AnalyzeAsync(
                     Path.Combine(root, RequiredString(entry, "compliant")),
-                    options);
+                    options, additionalFiles);
                 Assert.DoesNotContain(compliant, diagnostic => diagnostic.Id == id);
                 Assert.DoesNotContain(
                     compliant,
@@ -75,7 +84,7 @@ public sealed class SpecimenClosureTests
 
                 var suppression = await AnalyzeAsync(
                     Path.Combine(root, RequiredString(entry, "suppression")),
-                    options);
+                    options, additionalFiles);
                 Assert.Contains(
                     suppression,
                     diagnostic => diagnostic.Id == RuleIds.UnauthorizedSuppression);
@@ -91,7 +100,7 @@ public sealed class SpecimenClosureTests
 
             var malformed = await AnalyzeAsync(
                 Path.Combine(root, RequiredString(entry, "fault")),
-                options);
+                options, additionalFiles);
             Assert.DoesNotContain(
                 malformed,
                 diagnostic => diagnostic.Id == "AD0001");
@@ -161,7 +170,8 @@ public sealed class SpecimenClosureTests
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(
         string path,
-        IReadOnlyDictionary<string, string> options)
+        IReadOnlyDictionary<string, string> options,
+        ImmutableArray<AdditionalText> additionalFiles)
     {
         Assert.True(File.Exists(path), "Missing specimen: " + path);
         var tree = CSharpSyntaxTree.ParseText(
@@ -178,7 +188,7 @@ public sealed class SpecimenClosureTests
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable));
         var analyzerOptions = new AnalyzerOptions(
-            ImmutableArray<AdditionalText>.Empty,
+            additionalFiles,
             new SpecimenOptionsProvider(options));
         return await compilation.WithAnalyzers(
                 [new FunctionalPolicyAnalyzer()],
@@ -189,6 +199,12 @@ public sealed class SpecimenClosureTests
                     logAnalyzerExecutionTime: false,
                     reportSuppressedDiagnostics: true))
             .GetAnalyzerDiagnosticsAsync();
+    }
+
+    private sealed class SpecimenPolicy(string path, SourceText text) : AdditionalText
+    {
+        public override string Path => path;
+        public override SourceText GetText(CancellationToken cancellationToken = default) => text;
     }
 
     private static Dictionary<string, string> ReadOptions(JsonElement entry)

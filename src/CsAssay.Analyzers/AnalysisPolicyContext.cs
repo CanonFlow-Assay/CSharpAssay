@@ -55,6 +55,7 @@ internal sealed class AnalysisPolicySession
 
     public AnalysisPolicyContext Host { get; }
     public string Failure { get; }
+    public bool HasDeclaredCore => projectBoundary.Scope == "core" || declaresCoreNamespace;
 
     public static AnalysisPolicySession Create(Compilation compilation, AnalyzerOptions options, AnalysisPolicyContext? supplied, CancellationToken cancellationToken)
     {
@@ -123,14 +124,18 @@ internal sealed class AnalysisPolicySession
     public string NamespaceOf(ISymbol? symbol) => !resolveNamespace ? "" :
         (symbol as INamespaceSymbol ?? symbol?.ContainingNamespace)?.ToDisplayString() ?? "";
 
+    public BoundaryDecision BoundaryAt(Location location, string namespaceName) =>
+        resolveNamespace && location.IsInSource
+            ? Host.Evaluation.Classify(projectIdentity, namespaceName, true, declaresCoreNamespace)
+            : projectBoundary;
+
     public Diagnostic Create(string ruleId, Location location, string detail, string namespaceName = "")
     {
         var descriptor = DescriptorProvider.Get(ruleId);
         var rule = RuleCatalogue.Find(ruleId) is Presence<RuleRecord>.Present found
             ? found.Value : throw new InvalidOperationException("Unknown rule " + ruleId);
         var span = Span(location);
-        var boundary = resolveNamespace && location.IsInSource
-            ? Host.Evaluation.Classify(projectIdentity, namespaceName, true, declaresCoreNamespace) : projectBoundary;
+        var boundary = BoundaryAt(location, namespaceName);
         var disposition = PolicyEvaluation.Disposition(ruleId, rule.Disposition, boundary);
         var message = string.Format(CultureInfo.InvariantCulture, descriptor.MessageFormat.ToString(CultureInfo.InvariantCulture), detail);
         var fingerprint = Fingerprints.Finding(ruleId, Host.ProjectName, Host.TargetFramework, span, message);

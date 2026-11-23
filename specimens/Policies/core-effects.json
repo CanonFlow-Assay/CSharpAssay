@@ -1,0 +1,6 @@
+{
+  "boundaries": {
+    "coreNamespaces": ["Specimens.Core"],
+    "shellNamespaces": ["Specimens.Core.Adapters"]
+  }
+}

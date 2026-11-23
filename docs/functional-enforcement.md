@@ -10,7 +10,8 @@ project policy and executed evidence jointly define the actual guarantees.
 | Mutable record setters / known mutable collection exposure | CSAI0001 and CSAI0002, admitted |
 | Disabled nullable analysis, null-forgiving, introduced null and nullable core APIs | CSAN0001–CSAN0004, admitted |
 | Unauthorized suppression | CSAP0001, admitted |
-| Domain effects, architecture direction and domain semantics | Selected analyzer guidance, declared architecture/behavior tests and review; no universal purity or correctness claim |
+| Ambient core inputs and direct core I/O | [CSAE0003](rules/CSAE0003.md) and [CSAE0004](rules/CSAE0004.md), prototype advisories for selected framework APIs |
+| Architecture direction and domain semantics | Declared architecture and behavior tests, plus review |
 | Mutation, risk, wire compatibility and resilience previews | Scoped observations retained separately from admitted rule authority |
 | DAA proposal | May select an eligible registered investigation; cannot execute arbitrary commands, waive a gate, exclude a survivor or grant Pass |
 

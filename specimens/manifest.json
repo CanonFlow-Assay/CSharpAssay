@@ -82,6 +82,24 @@
       "fault": "specimens/Faults/CSAE0002/Malformed.cs"
     },
     {
+      "id": "CSAE0003",
+      "capability": "available",
+      "policy": "specimens/Policies/core-effects.json",
+      "violation": "specimens/Native.Bad/CSAE0003/Violation.cs",
+      "compliant": "specimens/Native.Good/CSAE0003/Compliant.cs",
+      "suppression": "specimens/Native.Bad/CSAE0003/Suppression.cs",
+      "fault": "specimens/Faults/CSAE0003/Malformed.cs"
+    },
+    {
+      "id": "CSAE0004",
+      "capability": "available",
+      "policy": "specimens/Policies/core-effects.json",
+      "violation": "specimens/Native.Bad/CSAE0004/Violation.cs",
+      "compliant": "specimens/Native.Good/CSAE0004/Compliant.cs",
+      "suppression": "specimens/Native.Bad/CSAE0004/Suppression.cs",
+      "fault": "specimens/Faults/CSAE0004/Malformed.cs"
+    },
+    {
       "id": "CSAF0001",
       "capability": "available",
       "violation": "specimens/Native.Bad/CSAF0001/Violation.cs",

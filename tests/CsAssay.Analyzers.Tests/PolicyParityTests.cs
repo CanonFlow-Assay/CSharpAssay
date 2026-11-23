@@ -11,6 +11,9 @@ public sealed class PolicyParityTests
 {
     private const string Source = "namespace App.Domain; public record Order { public int Count { get; set; } }";
     private const string PathRoot = "/policy-parity";
+    private const string CoreEffectPolicy = """
+        {"boundaries":{"coreProjects":["Domain.csproj"],"coreNamespaces":["App.Domain"],"shellNamespaces":["App.Domain.Adapters"]}}
+        """;
 
     [Theory]
     [InlineData("coreProjects", DiagnosticSeverity.Error, "core")]
@@ -60,6 +63,8 @@ public sealed class PolicyParityTests
 
     [Theory]
     [InlineData("CSAU0004", "Required rule is not admitted")]
+    [InlineData("CSAE0003", "Required rule is not admitted")]
+    [InlineData("CSAE0004", "Required rule is not admitted")]
     [InlineData("CSAI9999", "Required rule is not in the catalogue")]
     public async Task Enforced_build_rejects_unavailable_required_rules(string id, string reason)
     {
@@ -108,6 +113,89 @@ public sealed class PolicyParityTests
         var finding = Assert.Single((await Analyze(policy, source)).Where(item => item.Id == "CSAI0001"));
         Assert.Equal(severity, finding.Severity);
         Assert.Equal(scope, finding.Properties["csassay_scope"]);
+    }
+
+    [Fact]
+    public async Task Core_effects_are_reported_at_the_bound_framework_operations()
+    {
+        const string source = """
+            using System;
+            using System.IO;
+            using System.Net.Http;
+            using System.Threading.Tasks;
+            using Clock = System.DateTime;
+            namespace App.Domain;
+            public static class Effects
+            {
+                public static (DateTime, Guid, string, Random) Observe() =>
+                    (Clock.UtcNow, Guid.NewGuid(), Environment.GetEnvironmentVariable("REGION") ?? "", Random.Shared);
+                public static string Read(string path) => File.ReadAllText(path);
+                public static string[] List(string path) => Directory.GetFiles(path);
+                public static Stream Open(string path) => new FileStream(path, FileMode.Open);
+                public static void Write(string value) => Console.WriteLine(value);
+                public static Task<string> Fetch(HttpClient client, Uri uri) => client.GetStringAsync(uri);
+            }
+            """;
+        var effects = (await Analyze(CoreEffectPolicy, source))
+            .Where(diagnostic => diagnostic.Id is "CSAE0003" or "CSAE0004")
+            .ToArray();
+
+        Assert.Equal([
+            ("CSAE0003", "Clock.UtcNow"),
+            ("CSAE0003", "Guid.NewGuid()"),
+            ("CSAE0003", "Environment.GetEnvironmentVariable(\"REGION\")"),
+            ("CSAE0003", "Random.Shared"),
+            ("CSAE0004", "File.ReadAllText(path)"),
+            ("CSAE0004", "Directory.GetFiles(path)"),
+            ("CSAE0004", "new FileStream(path, FileMode.Open)"),
+            ("CSAE0004", "Console.WriteLine(value)"),
+            ("CSAE0004", "client.GetStringAsync(uri)")
+        ], effects.Select(diagnostic =>
+            (diagnostic.Id, source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length))));
+        Assert.All(effects, diagnostic =>
+        {
+            Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+            Assert.Equal("core", diagnostic.Properties["csassay_scope"]);
+            Assert.Equal("Advise", diagnostic.Properties["csassay_disposition"]);
+        });
+    }
+
+    [Fact]
+    public async Task Core_effect_rules_allow_explicit_inputs_pure_helpers_and_shell_operations()
+    {
+        var findings = await Analyze(CoreEffectPolicy, """
+            using System;
+            using System.IO;
+            namespace System.IO
+            {
+                public static class File { public static string ReadAllText(string value) => value; }
+            }
+            namespace App.Domain
+            {
+                public static class Computations
+                {
+                    public static DateTime Tomorrow(DateTime date) => date.AddDays(1);
+                    public static string Join(string left, string right) => Path.Combine(left, right);
+                    public static Random Seeded(int seed) => new Random(seed);
+                    public static Stream Buffer(byte[] data) => new MemoryStream(data);
+                    public static string Echo(string value) => File.ReadAllText(value);
+                }
+            }
+            namespace App.Domain.Adapters
+            {
+                public static class Adapter
+                {
+                    public static Guid NewId() => Guid.NewGuid();
+                    public static void Log(string value) => Console.WriteLine(value);
+                }
+            }
+            namespace Undeclared
+            {
+                public static class Adapter { public static DateTime Now() => DateTime.UtcNow; }
+            }
+            """);
+
+        Assert.DoesNotContain(findings, diagnostic => diagnostic.Id is "CSAE0003" or "CSAE0004" or "AD0001");
     }
 
     [Fact]
