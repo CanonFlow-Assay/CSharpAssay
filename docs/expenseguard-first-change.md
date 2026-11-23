@@ -40,8 +40,8 @@ hide the disagreement. The unchanged requirements should reject the new behavior
 
 ## Execute the actual required tests
 
-The sample requires a real temporary PostgreSQL instance. With Docker available,
-run from the Playground root:
+The sample requires a real temporary PostgreSQL instance. Run from the
+Playground root with rootless Podman available.
 
 ```bash
 dotnet build samples/100-expenseguard/ExpenseGuard.slnx -c Release

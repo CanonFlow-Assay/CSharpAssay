@@ -34,9 +34,9 @@ supporting signals.
 4. Add a read-only MCP server over the existing CLI contract. Initial tools
    should be `catalog`, `explain`, `check`, and `verify`; no rewrite tool should
    exist until behavioral qualification supports it.
-5. Supply a Docker/dev-container image for demonstrations and reproducible bug
-   reports. Normal .NET consumers should keep using NuGet and the local tool
-   manifest rather than paying a container tax.
+5. Supply an OCI development image for demonstrations and reproducible bug
+   reports with rootless Podman. Normal .NET consumers can use NuGet and the
+   local tool manifest.
 
 The MCP boundary must constrain inputs to an allowed repository root, disable
 network access by default, preserve the CLI exit/verdict distinction, return
