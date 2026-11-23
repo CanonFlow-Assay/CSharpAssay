@@ -20,12 +20,29 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
             "System.Collections.ICollection",
             "System.Collections.IList",
             "System.Collections.IDictionary",
-            "System.Collections.Generic.List`1",
+            "System.Collections.Queue",
+            "System.Collections.SortedList",
+            "System.Collections.Stack",
+            "System.Collections.Concurrent.BlockingCollection`1",
+            "System.Collections.Concurrent.ConcurrentBag`1",
+            "System.Collections.Concurrent.ConcurrentDictionary`2",
+            "System.Collections.Concurrent.ConcurrentQueue`1",
+            "System.Collections.Concurrent.ConcurrentStack`1",
+            "System.Collections.Concurrent.IProducerConsumerCollection`1",
             "System.Collections.Generic.Dictionary`2",
             "System.Collections.Generic.HashSet`1",
             "System.Collections.Generic.ICollection`1",
-            "System.Collections.Generic.IList`1",
             "System.Collections.Generic.IDictionary`2",
+            "System.Collections.Generic.IList`1",
+            "System.Collections.Generic.ISet`1",
+            "System.Collections.Generic.LinkedList`1",
+            "System.Collections.Generic.List`1",
+            "System.Collections.Generic.PriorityQueue`2",
+            "System.Collections.Generic.Queue`1",
+            "System.Collections.Generic.SortedDictionary`2",
+            "System.Collections.Generic.SortedList`2",
+            "System.Collections.Generic.SortedSet`1",
+            "System.Collections.Generic.Stack`1",
             "System.Collections.ObjectModel.Collection`1",
             "System.Collections.ObjectModel.ObservableCollection`1");
 
@@ -237,9 +254,7 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
                 property.ToDisplayString() + " exposes a public set accessor");
         }
 
-        if (property.Type.TypeKind == TypeKind.Array ||
-            MutableCollectionTypes.Contains(
-                property.Type.OriginalDefinition.GetFullMetadataName()))
+        if (IsKnownMutableCollection(property.Type))
         {
             Report(
                 context,
@@ -431,11 +446,7 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
     {
         var operation = (IPropertyReferenceOperation)context.Operation;
 
-        if (context.ContainingSymbol is IMethodSymbol
-            {
-                IsAsync: true
-            } &&
-            string.Equals(operation.Property.Name, "Result", StringComparison.Ordinal) &&
+        if (string.Equals(operation.Property.Name, "Result", StringComparison.Ordinal) &&
             MetadataIdentity.IsTaskLike(operation.Property.ContainingType))
         {
             Report(
@@ -444,18 +455,19 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
                 operation.Syntax.GetLocation(),
                 operation.Property.ToDisplayString() + " blocks async flow");
         }
-
     }
 
     private void AnalyzeInvocation(OperationAnalysisContext context)
     {
         var invocation = (IInvocationOperation)context.Operation;
-        if (context.ContainingSymbol is not IMethodSymbol
-            {
-                IsAsync: true
-            } ||
-            !string.Equals(invocation.TargetMethod.Name, "Wait", StringComparison.Ordinal) ||
-            !MetadataIdentity.IsTaskLike(invocation.TargetMethod.ContainingType))
+        var method = invocation.TargetMethod;
+        var blocksAsyncFlow = method.Name switch
+        {
+            "Wait" => MetadataIdentity.IsTaskLike(method.ContainingType),
+            "GetResult" => MetadataIdentity.IsTaskAwaiter(method.ContainingType),
+            _ => false
+        };
+        if (!blocksAsyncFlow)
         {
             return;
         }
@@ -464,7 +476,7 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
             context,
             RuleIds.BlockingAsync,
             invocation.Syntax.GetLocation(),
-            invocation.TargetMethod.ToDisplayString() + " blocks async flow");
+            method.ToDisplayString() + " blocks async flow");
     }
 
     private void AnalyzeNullLiteral(OperationAnalysisContext context)

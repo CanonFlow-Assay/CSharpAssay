@@ -56,6 +56,17 @@ public static class MetadataIdentity
             string.Equals(metadataName, "System.Threading.Tasks.ValueTask`1", StringComparison.Ordinal);
     }
 
+    public static bool IsTaskAwaiter(ITypeSymbol type) =>
+        type.OriginalDefinition.GetFullMetadataName() is
+            "System.Runtime.CompilerServices.TaskAwaiter" or
+            "System.Runtime.CompilerServices.TaskAwaiter`1" or
+            "System.Runtime.CompilerServices.ValueTaskAwaiter" or
+            "System.Runtime.CompilerServices.ValueTaskAwaiter`1" or
+            "System.Runtime.CompilerServices.ConfiguredTaskAwaitable+ConfiguredTaskAwaiter" or
+            "System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1+ConfiguredTaskAwaiter" or
+            "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable+ConfiguredValueTaskAwaiter" or
+            "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1+ConfiguredValueTaskAwaiter";
+
     private static bool IsRootNamespace(ISymbol symbol) =>
         symbol is INamespaceSymbol namespaceSymbol && namespaceSymbol.IsGlobalNamespace;
 }

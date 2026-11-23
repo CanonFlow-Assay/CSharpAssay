@@ -425,6 +425,42 @@ public sealed class FunctionalPolicyAnalyzerTests
             diagnostic => diagnostic.Id == RuleIds.MutableCollectionExposure);
     }
 
+    [Theory]
+    [InlineData("System.Collections.Queue")]
+    [InlineData("System.Collections.Stack")]
+    [InlineData("System.Collections.SortedList")]
+    [InlineData("Queue<int>")]
+    [InlineData("Stack<int>")]
+    [InlineData("LinkedList<int>")]
+    [InlineData("SortedSet<int>")]
+    [InlineData("SortedDictionary<int, string>")]
+    [InlineData("SortedList<int, string>")]
+    [InlineData("PriorityQueue<string, int>")]
+    [InlineData("ISet<int>")]
+    [InlineData("BlockingCollection<int>")]
+    [InlineData("ConcurrentBag<int>")]
+    [InlineData("ConcurrentDictionary<int, string>")]
+    [InlineData("ConcurrentQueue<int>")]
+    [InlineData("ConcurrentStack<int>")]
+    [InlineData("IProducerConsumerCollection<int>")]
+    public async Task Reports_additional_mutable_collection_contracts(string collectionType)
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            $$"""
+            using System.Collections.Concurrent;
+            using System.Collections.Generic;
+            public sealed record Batch({{collectionType}} Items);
+            public sealed class Buffer({{collectionType}} items)
+            {
+                public {{collectionType}} Items { get; } = items;
+                public {{collectionType}} Read() => Items;
+            }
+            """);
+
+        Assert.Single(diagnostics, diagnostic => diagnostic.Id == RuleIds.MutableCollectionExposure);
+        Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == RuleIds.MutableShellLeakage));
+    }
+
     [Fact]
     public async Task Accepts_immutable_record_surface()
     {
@@ -441,6 +477,27 @@ public sealed class FunctionalPolicyAnalyzerTests
             diagnostic => diagnostic.Id is
                 RuleIds.MutableSetter or
                 RuleIds.MutableCollectionExposure);
+    }
+
+    [Fact]
+    public async Task Allows_read_only_collections_partitioners_and_unrelated_types()
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            """
+            using System.Collections.Concurrent;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+            using System.Collections.ObjectModel;
+            public sealed record Queue<T>;
+            public sealed record Batch(
+                IReadOnlySet<int> ReadOnly,
+                ReadOnlyCollection<int> View,
+                ImmutableQueue<int> Immutable,
+                Partitioner<int> Partitions,
+                Queue<int> Custom);
+            """);
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == RuleIds.MutableCollectionExposure);
     }
 
     [Fact]
@@ -512,6 +569,77 @@ public sealed class FunctionalPolicyAnalyzerTests
         Assert.Equal(
             2,
             diagnostics.Count(diagnostic => diagnostic.Id == RuleIds.BlockingAsync));
+    }
+
+    [Fact]
+    public async Task Reports_wait_and_result_in_synchronous_code()
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            """
+            using System.Threading.Tasks;
+            public static class Sample
+            {
+                public static int Read(Task input, Task<int> task, ValueTask<int> valueTask)
+                {
+                    input.Wait();
+                    return task.Result + valueTask.Result;
+                }
+            }
+            """);
+
+        Assert.Equal(3, diagnostics.Count(diagnostic => diagnostic.Id == RuleIds.BlockingAsync));
+    }
+
+    [Theory]
+    [InlineData("Task", "input")]
+    [InlineData("Task<int>", "input")]
+    [InlineData("ValueTask", "input")]
+    [InlineData("ValueTask<int>", "input")]
+    [InlineData("Task", "input.ConfigureAwait(false)")]
+    [InlineData("Task<int>", "input.ConfigureAwait(false)")]
+    [InlineData("ValueTask", "input.ConfigureAwait(false)")]
+    [InlineData("ValueTask<int>", "input.ConfigureAwait(false)")]
+    public async Task Reports_get_result_on_framework_awaiters(string awaitableType, string receiver)
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            $$"""
+            using System.Threading.Tasks;
+            public static class Sample
+            {
+                public static void Read({{awaitableType}} input)
+                {
+                    var awaiter = {{receiver}}.GetAwaiter();
+                    awaiter.GetResult();
+                }
+            }
+            """);
+
+        Assert.Single(diagnostics, diagnostic => diagnostic.Id == RuleIds.BlockingAsync);
+    }
+
+    [Fact]
+    public async Task Allows_await_and_unrelated_members_with_matching_names()
+    {
+        var diagnostics = await AnalyzerTestHost.AnalyzeAsync(
+            """
+            using System.Threading.Tasks;
+            public sealed record Calculation(int Result)
+            {
+                public void Wait() { }
+                public Calculation GetAwaiter() => this;
+                public int GetResult() => Result;
+            }
+            public static class Sample
+            {
+                public static async Task<int> Read(Calculation value, Task<int> task)
+                {
+                    value.Wait();
+                    return value.Result + value.GetAwaiter().GetResult() + await task.ConfigureAwait(false);
+                }
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == RuleIds.BlockingAsync);
     }
 
     [Fact]

@@ -165,8 +165,8 @@ public static class RuleCatalogue
             RuleCategory.Async,
             RuleCertainty.Deterministic,
             RuleDisposition.Block,
-            "operation symbols inside an async method",
-            "Task.Result, ValueTask.Result, or Wait() inside an async method",
+            "operation symbols and Task, ValueTask, and awaiter metadata identities",
+            "Task.Wait(), task or value-task Result, or direct GetResult() on a task or value-task awaiter",
             "No automatic suppression is granted for alleged hot paths."),
         Rule(
             RuleIds.ExtensibleClosedHierarchy,
