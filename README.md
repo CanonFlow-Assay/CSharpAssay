@@ -72,3 +72,10 @@ from a clean source commit. It retains every gate result under ignored
 test failure; release qualification remains false unless every gate passes.
 See [functional enforcement](docs/functional-enforcement.md) and the
 [current platform matrix](eng/qualification/platform-matrix.md).
+
+## Estate evidence
+
+The estate lane runs locked restore, Release build, and the source test
+suite. Use the clean-checkout `./eng/qualify-local` lane to establish
+package identity and independent consumer evidence for a release candidate.
+Retain its qualification journal with the source commit and package hashes.
