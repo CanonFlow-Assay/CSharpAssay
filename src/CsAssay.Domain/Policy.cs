@@ -40,6 +40,11 @@ public sealed record AssayPolicy(
     ImmutableDictionary<string, ImmutableArray<string>> DomainPrimitives,
     ImmutableArray<SuppressionGrant> Suppressions)
 {
+    public ImmutableArray<string> ArchiveDirectories { get; init; } =
+        ArchivePaths.DefaultDirectories;
+
+    public AdoptionMode Mode { get; init; } = AdoptionMode.Auto;
+
     public static AssayPolicy Observe { get; } = new(
         AssayProfile.Native,
         new ReleasePolicy(

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -14,7 +15,8 @@ internal static class PolicyConsumerQualification
     {
         Require(!Directory.Exists(output), "Use a fresh packaged-policy evidence directory.");
         Directory.CreateDirectory(output);
-        var fixture = Path.Combine(output, "AnalyzerConsumer");
+        // Keep generated consumer sources out of later repository inventories.
+        var fixture = Path.Combine(output, "obj", "AnalyzerConsumer");
         Directory.CreateDirectory(fixture);
         var source = Path.Combine(root, "eng/qualification/packaging/AnalyzerConsumer");
         foreach (var name in new[] { "AnalyzerConsumer.csproj", "Good.cs", "Violation.cs", "UnrelatedWarning.cs", ".csassay.json", "shell.csassay.json" })
@@ -72,7 +74,9 @@ internal static class PolicyConsumerQualification
                 var policy = JsonNode.Parse(File.ReadAllText(core))!.AsObject();
                 policy["suppressions"] = JsonSerializer.SerializeToNode(fingerprints.Select(identity => new
                 {
-                    ruleId = "CSAN0004", owner = "package-fixture-maintainer", reason = "Reviewed nullable persistence transport boundary; no blanket waiver",
+                    ruleId = "CSAN0004",
+                    owner = "package-fixture-maintainer",
+                    reason = "Reviewed nullable persistence transport boundary; no blanket waiver",
                     expires = expiry.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                     fingerprint = mismatch ? (Convert.ToInt32(identity[..1], 16) ^ 1).ToString("x", System.Globalization.CultureInfo.InvariantCulture) + identity[1..] : identity
                 }).ToArray());
@@ -108,6 +112,43 @@ internal static class PolicyConsumerQualification
             await Case("unobserved-core-namespace-build-blocks", Build(staleScope), 1, "No core namespace");
             await Case("unobserved-core-namespace-verify-incomplete", [tool, "verify", project, "--policy", staleScope,
                 "--json", Path.Combine(output, "core-namespace-unobserved.json")], 2, "CSASSAY-CORE-NAMESPACE-UNOBSERVED");
+
+            // Exercise actual packaged MSBuild membership, build enforcement and CLI parity.
+            foreach (var (name, folder, directories, optOut) in new[]
+            {
+                ("default", "_archive", default(ImmutableArray<string>), false),
+                ("empty", "_archive", ImmutableArray<string>.Empty, false),
+                ("custom", "legacy", ImmutableArray.Create("legacy"), false),
+                ("opt-out", "_archive", default(ImmutableArray<string>), true)
+            })
+            {
+                var destination = Directory.CreateDirectory(Path.Combine(fixture, folder));
+                File.Copy(Path.Combine(fixture, "Violation.cs"), Path.Combine(destination.FullName, "Violation.cs"), overwrite: true);
+                var content = originalProject.Replace("Include=\"Violation.cs\"", $"Include=\"{folder}/Violation.cs\"", StringComparison.Ordinal);
+                Require(content != originalProject, "Archive control must compile the relocated fixture.");
+                File.WriteAllText(project, content);
+                var settings = JsonNode.Parse(File.ReadAllText(core)) as JsonObject
+                    ?? throw new InvalidDataException("Expected an object for the core policy.");
+                if (!directories.IsDefault) settings["archiveDirectories"] = JsonSerializer.SerializeToNode(directories);
+                var policy = Path.Combine(fixture, name + ".csassay.json");
+                File.WriteAllText(policy, settings.ToJsonString());
+                var build = Build(policy);
+                if (optOut) build = [.. build, "-p:CsAssayExcludeArchive=false"];
+                await Case("archive-" + name + "-build", build, 1, "error CSAN0004");
+                await Case("archive-" + name + "-tool", [tool, "check", project, "--policy", policy], 1, "error CSAN0004");
+            }
+            var removal = System.Xml.Linq.XDocument.Load(project);
+            removal.Descendants("PropertyGroup").First().Add(new System.Xml.Linq.XElement("CsAssayExcludeArchive", "true"));
+            removal.Save(project);
+            await Case("archive-explicit-removal", Build(core), 0, "Build succeeded.");
+            var comparison = Path.Combine(output, "archive-removed.json");
+            await Case("archive-explicit-removal-tool", [tool, "check", project, "--policy", core, "--json", comparison], 0, "");
+            using var removed = JsonDocument.Parse(File.ReadAllBytes(comparison));
+            var evidence = removed.RootElement.GetProperty("evidence");
+            Require(evidence.GetProperty("archivedCode").EnumerateArray().Single().GetProperty("path").GetString() == "_archive/Violation.cs"
+                && evidence.GetProperty("projectScale").GetProperty("activeSourceFileCount").GetInt32() == 1,
+                "Explicit removal should leave only Good.cs active and identify the archived file.");
+            File.WriteAllText(project, originalProject);
 
             var editorconfig = Path.Combine(fixture, ".editorconfig");
             File.WriteAllText(editorconfig, "root = true\n[*.cs]\ndotnet_diagnostic.CSAN0004.severity = none\ndotnet_diagnostic.CSAP0001.severity = none\n");

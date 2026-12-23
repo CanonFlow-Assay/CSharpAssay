@@ -30,6 +30,7 @@ internal sealed class AnalysisPolicySession
     private readonly AnalyzerOptions options;
     private readonly ConcurrentBag<SourceSuppression> sourceSuppressions = [];
     private readonly ConcurrentBag<ObservedPolicyFinding> observed = [];
+    private readonly bool allowArchivePreview;
     private readonly bool declaresCoreNamespace;
     private readonly string projectIdentity;
     private readonly bool resolveNamespace;
@@ -41,6 +42,9 @@ internal sealed class AnalysisPolicySession
         this.compilation = compilation;
         this.options = options;
         Host = host;
+        // Only a caller-supplied observation context may preview an archive exclusion.
+        // Build hosts and verification always analyze every compiled syntax tree.
+        allowArchivePreview = !buildHost && !host.Enforce && !string.IsNullOrWhiteSpace(host.PolicyRoot);
         projectIdentity = Relative(host.ProjectPath);
         resolveNamespace = host.Evaluation.RequiresNamespaceEvaluation(projectIdentity);
         evaluationDate = PolicyEvaluation.EvaluationDateText(host.UtcEvaluationDate);
@@ -163,13 +167,30 @@ internal sealed class AnalysisPolicySession
         return Diagnostic.Create(DescriptorProvider.ForEffectiveSeverity(ruleId, severity, Host.Enforce && !authorized), location, properties.ToImmutable(), detail);
     }
 
-    public void RegisterSourceSuppression(SourceSuppression suppression) => sourceSuppressions.Add(suppression);
+    private bool IsArchivedPath(string path) =>
+        allowArchivePreview && !string.IsNullOrWhiteSpace(path) &&
+        ArchivePaths.IsArchivedFile(
+            path,
+            Host.PolicyRoot,
+            Host.Evaluation.Policy.ArchiveDirectories,
+            OperatingSystem.IsWindows());
+
+    public bool IsArchived(Location location) =>
+        location.IsInSource && IsArchivedPath(location.GetLineSpan().Path);
+
+    public void RegisterSourceSuppression(SourceSuppression suppression)
+    {
+        if (!IsArchivedPath(suppression.Tree.FilePath))
+        {
+            sourceSuppressions.Add(suppression);
+        }
+    }
 
     public void Complete(CompilationAnalysisContext context)
     {
         void Integrity(Location location, string detail, string namespaceName = "") => context.ReportDiagnostic(Create(RuleIds.UnauthorizedSuppression, location, detail, namespaceName));
         if (Failure.Length > 0) { Integrity(Location.None, Failure); }
-        foreach (var marker in sourceSuppressions.OrderBy(item => item.Tree.FilePath, StringComparer.Ordinal).ThenBy(item => item.Start))
+        foreach (var marker in sourceSuppressions.Where(item => !IsArchivedPath(item.Tree.FilePath)).OrderBy(item => item.Tree.FilePath, StringComparer.Ordinal).ThenBy(item => item.Start))
         {
             var affected = observed.Where(item => item.RuleId == marker.RuleId && item.Location.SourceTree == marker.Tree &&
                 item.Location.SourceSpan.Start >= marker.Start && item.Location.SourceSpan.Start < marker.End).ToArray();
@@ -185,7 +206,7 @@ internal sealed class AnalysisPolicySession
         {
             Integrity(Location.None, "Nullable-flow evidence is unavailable; a shell declaration or grant cannot restore compiler analysis.");
         }
-        foreach (var tree in compilation.SyntaxTrees)
+        foreach (var tree in compilation.SyntaxTrees.Where(tree => !IsArchivedPath(tree.FilePath)))
         {
             var configuration = options.AnalyzerConfigOptionsProvider.GetOptions(tree);
             foreach (var rule in RuleCatalogue.All.Where(rule => rule.Status == RuleStatus.Admitted))

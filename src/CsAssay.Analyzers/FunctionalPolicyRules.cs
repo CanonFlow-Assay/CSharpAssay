@@ -1119,27 +1119,39 @@ internal sealed class FunctionalPolicyRules(AnalysisPolicySession policy)
         SyntaxNodeAnalysisContext context,
         string ruleId,
         Location location,
-        string detail) =>
+        string detail)
+    {
+        if (policy.IsArchived(location)) { return; }
         context.ReportDiagnostic(policy.Create(ruleId, location, detail, policy.NamespaceOf(context.ContainingSymbol)));
+    }
 
     private void Report(
         SymbolAnalysisContext context,
         string ruleId,
         Location location,
-        string detail) =>
+        string detail)
+    {
+        if (policy.IsArchived(location)) { return; }
         context.ReportDiagnostic(policy.Create(ruleId, location, detail, policy.NamespaceOf(context.Symbol)));
+    }
 
     private void Report(
         OperationAnalysisContext context,
         string ruleId,
         Location location,
-        string detail) =>
+        string detail)
+    {
+        if (policy.IsArchived(location)) { return; }
         context.ReportDiagnostic(policy.Create(ruleId, location, detail, policy.NamespaceOf(context.ContainingSymbol)));
+    }
 
     private void Report(
         CompilationAnalysisContext context,
         string ruleId,
         Location location,
-        string detail) =>
+        string detail)
+    {
+        if (policy.IsArchived(location)) { return; }
         context.ReportDiagnostic(policy.Create(ruleId, location, detail));
+    }
 }

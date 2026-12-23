@@ -35,6 +35,13 @@ selected core project with no type in a configured core namespace after shell
 exceptions are applied.
 Accepted grants remain observations and do not authenticate human approval.
 
+By default the package leaves compilation inputs unchanged. Setting
+`CsAssayExcludeArchive` to `true` removes `**/_archive/**/*.cs` from
+compilation. Use `false` or omit the property to keep those files. For a
+custom folder, use an explicit `Compile Remove` in the project. The JSON
+`archiveDirectories` list selects comparison files for the CLI. It cannot
+suppress diagnostics on compiled files or change MSBuild inputs.
+
 The authoritative CLI remains required for evaluated graph, all target frameworks,
 configured tests and completeness. Supported compiler/editor policy inputs do
 not establish qualification of every IDE host. IDE analysis can be disabled

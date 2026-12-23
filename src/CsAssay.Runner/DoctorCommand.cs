@@ -21,8 +21,11 @@ public sealed class LocalDoctorProbe : IDoctorProbe
 {
     public async Task<DoctorHostFacts> InspectAsync(string contextDirectory, CancellationToken cancellationToken)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo("dotnet")
-        { WorkingDirectory = contextDirectory, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true } };
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo("dotnet")
+            { WorkingDirectory = contextDirectory, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }
+        };
         process.StartInfo.ArgumentList.Add("--version");
         // SDK identity only: no restore, workload advertising, first-run setup or telemetry.
         process.StartInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
@@ -120,6 +123,10 @@ public static class DoctorCommand
             output.WriteLine("Policy selected: " + (selectedPolicy is Presence<string>.Present found ? Clean(found.Value) : "none; built-in observe"));
             var policy = PolicyLoader.Load(input, command.PolicyPath, requirePolicy: hasInput || command.PolicyPath is Presence<string>.Present);
             foreach (var failure in policy.Failures) Issue(failure.Code, failure.Message);
+            var archiveDirs = policy.Failures.IsEmpty && !policy.Policy.ArchiveDirectories.IsDefault
+                ? policy.Policy.ArchiveDirectories
+                : ArchivePaths.DefaultDirectories;
+            var requestedMode = policy.Failures.IsEmpty ? policy.Policy.Mode : AdoptionMode.Auto;
             if (policy.Failures.IsEmpty)
             {
                 output.WriteLine(policy.UsedDefault ? "Policy: built-in observation; no release policy established." : "Policy: parses successfully; selector matches are not established.");
@@ -127,6 +134,25 @@ public static class DoctorCommand
                 Scope("core projects", boundary.CoreProjects); Scope("shell projects", boundary.ShellProjects);
                 Scope("core namespaces", boundary.CoreNamespaces); Scope("shell namespaces", boundary.ShellNamespaces);
             }
+            var inventory = SourceInventory.Scan(context, archiveDirs, OperatingSystem.IsWindows());
+            var inferredProjects = hasInput && Path.GetExtension(input).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            var hasLegacySignals = policy.UsedDefault || !policy.Failures.IsEmpty || inventory.ArchivedCsFiles.Length > 0;
+            var scale = ProjectScaleAssessment.Classify(
+                inventory.ActiveCsFiles.Length,
+                inventory.ArchivedCsFiles.Length,
+                inferredProjects,
+                archiveDirs,
+                requestedMode: requestedMode,
+                hasLegacySignals: hasLegacySignals);
+            if (scale.Kind == ProjectScaleKind.EnterpriseBrownfield || scale.ArchivedSourceFileCount > 0)
+            {
+                output.WriteLine("Archive directories: " + Clean(archiveDirs.IsEmpty ? "(none)" : string.Join(", ", archiveDirs)));
+            }
+            output.WriteLine("Directory estimate only. Compiled files always remain in verification scope.");
+            output.WriteLine("Project scale: " + scale.Kind + " (" + scale.ActiveSourceFileCount + " active .cs files; " +
+                scale.ArchivedSourceFileCount + " archived .cs files; threshold=" + scale.Threshold +
+                "; hello-world candidate=" + (scale.IsHelloWorldCandidate ? "yes" : "no") + ")");
+            output.WriteLine("Scale guidance: " + Clean(scale.Guidance));
             output.WriteLine("Project graph, target frameworks, language settings, restore state, rules and required tests: not evaluated. No restore/build/probe compilation was performed.");
             return incomplete ? 2 : 0;
             void Scope(string name, IEnumerable<string> items) => output.WriteLine("Declared " + name + ": " + Clean(string.Join(", ", items.Order(StringComparer.Ordinal).DefaultIfEmpty("(none)"))));

@@ -25,7 +25,9 @@ public sealed record ReadableReport(string Headline, string Summary, ImmutableAr
         tables.Add(new("Requested scope and authority", ["Field", "Recorded value"],
             [["Requested input", e.Input], ["Verification mode", e.VerificationMode.ToString()], ["Authority flag", e.IsAuthoritative ? "true" : "false"],
              ["Verdict / exit", verdict.Kind + " / " + N(verdict.ExitCode)], ["Requested / effective profile", e.RequestedProfile + " / " + e.Profile],
-             ["Project compilations", N(e.Projects.Length)]], "No scope recorded."));
+             ["Project compilations", N(e.Projects.Length)],
+             ["Project scale", e.ProjectScale.Kind + " (" + N(e.ProjectScale.ActiveSourceFileCount) + " active, " + N(e.ProjectScale.ArchivedSourceFileCount) + " archived .cs files; threshold " + N(e.ProjectScale.Threshold) + ")"],
+             ["Scale guidance", e.ProjectScale.Guidance]], "No scope recorded."));
         var commandRows = e.Invocation is Presence<CommandEvidence>.Present invocation
             ? ImmutableArray.Create(ImmutableArray.Create("Working directory", invocation.Value.WorkingDirectory),
                 ImmutableArray.Create("Executable", invocation.Value.Executable),
@@ -54,16 +56,44 @@ public sealed record ReadableReport(string Headline, string Summary, ImmutableAr
         tables.Add(new("Execution/configuration diagnostics", ["Kind", "Code", "Message"],
             diagnostics.Select(d => ImmutableArray.Create(d.Kind, d.Code, d.Message)).ToImmutableArray(), "None recorded."));
         tables.Add(new("Recorded tool and policy identities", ["Identity", "Value"],
-            [["Tool version", e.ToolVersion], ["Policy origin / path", e.Policy.Origin + " / " + e.Policy.Path], ["Policy bytes SHA-256", e.Policy.Sha256],
-             ["Policy text SHA-256", e.PolicyTextSha256], ["Policy evaluation date", e.PolicyEvaluationDate], ["Finding identity root", e.FindingIdentityRoot],
-             ["Recorded SDK", e.Toolchain.SdkVersion], ["Running runtime", e.Toolchain.RuntimeVersion], ["Recorded MSBuild", e.Toolchain.MsBuildVersion],
-             ["Roslyn", e.Toolchain.RoslynVersion], ["Recorded OS", e.Toolchain.OperatingSystem]], "No identities recorded."));
-        tables.Add(new("Analyzer identities", ["Identity", "Assembly version", "SHA-256"],
+            [["Tool version", e.ToolVersion], ["Policy origin / path", e.Policy.Origin + " / " + e.Policy.Path], ["Policy byte digest", e.Policy.Sha256],
+             ["Policy text digest", e.PolicyTextSha256], ["Policy evaluation date", e.PolicyEvaluationDate], ["Finding identity root", e.FindingIdentityRoot],
+             ["Recorded software development kit", e.Toolchain.SdkVersion], ["Running runtime", e.Toolchain.RuntimeVersion], ["Recorded MSBuild", e.Toolchain.MsBuildVersion],
+             ["Roslyn", e.Toolchain.RoslynVersion], ["Operating system", e.Toolchain.OperatingSystem]], "No identities recorded."));
+        tables.Add(new("Analyzer identities", ["Identity", "Assembly version", "Digest"],
             e.Analyzers.Select(a => ImmutableArray.Create(a.Identity, a.AssemblyVersion, a.Sha256)).ToImmutableArray(), "None recorded."));
         tables.Add(new("Project scope", ["Project", "Path", "Target", "Profile", "Language", "Nullable", "Loaded"],
             e.Projects.Select(p => ImmutableArray.Create(p.Name, p.Path, p.TargetFramework, p.Profile.ToString(), p.LanguageVersion, p.NullableContext, p.Loaded ? "yes" : "no")).ToImmutableArray(), "No project compilations recorded."));
         tables.Add(new("Suppression authorization observations", ["Rule", "Form", "Authorized", "Owner", "Evaluation date", "Fingerprint", "Reason"],
             e.Suppressions.Select(s => ImmutableArray.Create(s.RuleId, s.Form, s.Authorized ? "yes" : "no", s.Owner, s.EvaluationDate, s.Fingerprint, s.Justification)).ToImmutableArray(), "None recorded."));
+        if (!e.ArchivedCode.IsDefaultOrEmpty || e.ProjectScale.Kind == ProjectScaleKind.EnterpriseBrownfield)
+        {
+            var archivedRows = e.ArchivedCode.Take(50)
+                .Select(a => ImmutableArray.Create(a.Path, a.Reason, a.Excluded ? "yes" : "no", a.Sha256))
+                .ToList();
+            if (e.ArchivedCode.Length > 50)
+            {
+                archivedRows.Add(["... (" + N(e.ArchivedCode.Length - 50) + " more)", "See JSON receipt for complete archived file list", "yes", ""]);
+            }
+            tables.Add(new("Archived comparison code", ["Path", "Reason", "Excluded", "Digest"],
+                archivedRows.ToImmutableArray(), "None recorded."));
+        }
+        if (e.Scorecard is Presence<ArchiveScorecard>.Present { Value.HasArchiveBaseline: true } sc)
+        {
+            var s = sc.Value;
+            tables.Add(new("Scorecard (Archived vs Active)", ["Metric", "Archived (Old)", "Active (New)", "Delta"],
+                [
+                    ["Files", N(s.Archived.FileCount), N(s.Active.FileCount), D(s.Delta.FileCountDelta)],
+                    ["Source lines of code", N(s.Archived.Sloc), N(s.Active.Sloc), D(s.Delta.SlocDelta)],
+                    ["Total cyclomatic complexity", N(s.Archived.TotalCyclomaticComplexity), N(s.Active.TotalCyclomaticComplexity), D(s.Delta.TotalCyclomaticComplexityDelta)],
+                    ["Average cyclomatic complexity", F(s.Archived.AverageCyclomaticComplexity), F(s.Active.AverageCyclomaticComplexity), DF(s.Delta.AverageCyclomaticComplexityDelta)],
+                    ["Max Nesting", N(s.Archived.MaxNestingDepth), N(s.Active.MaxNestingDepth), D(s.Delta.MaxNestingDepthDelta)],
+                    ["Mutable Setters", N(s.Archived.MutablePropertySetterCount), N(s.Active.MutablePropertySetterCount), D(s.Delta.MutablePropertySetterDelta)],
+                    ["Native C# 15 Unions", N(s.Archived.NativeUnionCount), N(s.Active.NativeUnionCount), D(s.Delta.NativeUnionDelta)],
+                    ["Simplicity/Safety Index (0-100)", F(s.Archived.SimplicitySafetyScore), F(s.Active.SimplicitySafetyScore), DF(s.Delta.SimplicitySafetyScoreDelta)]
+                ],
+                "No scorecard recorded."));
+        }
         tables.Add(new("Report artifacts", ["Format", "Requested path"], artifacts.IsDefault ? [] : artifacts.Select(a => ImmutableArray.Create(a.Format, a.Path)).ToImmutableArray(),
             "No artifact paths supplied. Complete machine evidence belongs in JSON/SARIF, not this summary."));
         return new(DiagnosticPresentation.Headline(verdict), DiagnosticPresentation.Summary(verdict), tables.ToImmutable(),
@@ -76,6 +106,9 @@ public sealed record ReadableReport(string Headline, string Summary, ImmutableAr
         item.Finding.Location.Path + ":" + N(item.Finding.Location.StartLine) + ":" + N(item.Finding.Location.StartColumn),
         item.Level, item.Finding.Scope, item.Message];
     private static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string F(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string D(int value) => value > 0 ? "+" + N(value) : N(value);
+    private static string DF(double value) => value > 0 ? "+" + F(value) : F(value);
 }
 
 internal static class ReportEscaping

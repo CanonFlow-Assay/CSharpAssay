@@ -46,6 +46,10 @@ internal sealed class CoreEffectRules(AnalysisPolicySession policy, Compilation 
         }
 
         var location = context.Operation.Syntax.GetLocation();
+        if (policy.IsArchived(location))
+        {
+            return;
+        }
         var namespaceName = policy.NamespaceOf(context.ContainingSymbol);
         if (policy.BoundaryAt(location, namespaceName).Scope == "core")
         {

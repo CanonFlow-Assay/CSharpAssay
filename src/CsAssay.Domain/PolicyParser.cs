@@ -37,7 +37,9 @@ public static class PolicyParser
             "boundaries",
             "representations",
             "domainPrimitives",
-            "suppressions");
+            "suppressions",
+            "archiveDirectories",
+            "mode");
 
     public static AssayPolicy Parse(string json, ImmutableArray<string> knownRuleIds)
     {
@@ -86,6 +88,12 @@ public static class PolicyParser
         var suppressions = root.TryGetProperty("suppressions", out var suppressionsElement)
             ? ParseSuppressions(suppressionsElement)
             : ImmutableArray<SuppressionGrant>.Empty;
+        var archiveDirectories = root.TryGetProperty("archiveDirectories", out var archiveElement)
+            ? ParseArchiveDirectories(archiveElement)
+            : ArchivePaths.DefaultDirectories;
+        var mode = root.TryGetProperty("mode", out var modeElement)
+            ? ParseMode(RequireString(modeElement, "$.mode"))
+            : AdoptionMode.Auto;
 
         var policy = new AssayPolicy(
             profile,
@@ -93,7 +101,11 @@ public static class PolicyParser
             boundaries,
             representations,
             domainPrimitives,
-            suppressions);
+            suppressions)
+        {
+            ArchiveDirectories = archiveDirectories,
+            Mode = mode
+        };
         PolicyEvaluation.ValidateDeclarations(policy, knownRuleIds);
         return policy;
     }
@@ -403,6 +415,32 @@ public static class PolicyParser
 
         return builder.ToImmutable();
     }
+
+    private static ImmutableArray<string> ParseArchiveDirectories(
+        JsonElement element)
+    {
+        var values = ParseStringArray(element, "$.archiveDirectories");
+        foreach (var value in values)
+        {
+            if (!ArchivePaths.IsValidDirectoryName(value))
+            {
+                throw new InvalidDataException(
+                    "Invalid directory name in $.archiveDirectories: " + value);
+            }
+        }
+
+        return values;
+    }
+
+    private static AdoptionMode ParseMode(string mode) =>
+        mode switch
+        {
+            "auto" => AdoptionMode.Auto,
+            "greenfield" => AdoptionMode.Greenfield,
+            "brownfield" => AdoptionMode.Brownfield,
+            _ => throw new InvalidDataException(
+                "$.mode must be auto, greenfield, or brownfield.")
+        };
 
     private static AssayProfile ParseProfile(string profile) =>
         profile switch

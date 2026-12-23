@@ -51,6 +51,11 @@ public static class CommandApp
                 output,
                 error,
                 cancellationToken).ConfigureAwait(false),
+            "scorecard" => await ScorecardAsync(
+                commandLine,
+                output,
+                error,
+                cancellationToken).ConfigureAwait(false),
             _ => await UnknownCommandAsync(commandLine.Command, error).ConfigureAwait(false)
         };
     }
@@ -213,6 +218,89 @@ public static class CommandApp
         return verdict.ExitCode;
     }
 
+    private static async Task<int> ScorecardAsync(
+        CommandLine commandLine,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        var inputPath = commandLine.Input is Presence<string>.Present supplied
+            ? Path.GetFullPath(supplied.Value)
+            : Directory.GetCurrentDirectory();
+        if (!File.Exists(inputPath) && !Directory.Exists(inputPath))
+        {
+            await error.WriteLineAsync("CSASSAY-SCORECARD-INPUT-MISSING: Input does not exist: " + DiagnosticPresentation.Sanitize(inputPath), CancellationToken.None).ConfigureAwait(false);
+            return 2;
+        }
+
+        var directory = Directory.Exists(inputPath);
+        if (!directory && Path.GetExtension(inputPath).ToLowerInvariant() is not (".sln" or ".slnx" or ".csproj"))
+        {
+            await error.WriteLineAsync("scorecard requires a project, solution or directory.", CancellationToken.None).ConfigureAwait(false);
+            return 64;
+        }
+
+        var rootPath = directory ? inputPath : Path.GetDirectoryName(inputPath) ?? Directory.GetCurrentDirectory();
+        var policyResult = PolicyLoader.Load(inputPath, commandLine.PolicyPath, requirePolicy: false);
+        if (!policyResult.Failures.IsEmpty)
+        {
+            await error.WriteLineAsync(policyResult.Failures[0].Code + ": " + DiagnosticPresentation.Sanitize(policyResult.Failures[0].Message), CancellationToken.None).ConfigureAwait(false);
+            return 2;
+        }
+
+        ArchiveScorecard scorecard;
+        try
+        {
+            var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(inputPath));
+            var archives = policyResult.Policy.ArchiveDirectories;
+            if (directory)
+            {
+                scorecard = ScorecardAnalyzer.AnalyzeDirectory(label, rootPath, archives);
+            }
+            else
+            {
+                var workspace = await WorkspaceLoader.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
+                var issue = workspace.Messages.FirstOrDefault(message => message.AffectsCompleteness);
+                if (workspace.Compilations.IsEmpty || issue is not null)
+                {
+                    await error.WriteLineAsync("CSASSAY-SCORECARD-INCOMPLETE: " +
+                        DiagnosticPresentation.Sanitize(issue?.Message ?? "No C# projects loaded."), CancellationToken.None).ConfigureAwait(false);
+                    return 2;
+                }
+
+                var inventory = SourceInventory.ForWorkspace(rootPath, archives, workspace.Compilations, cancellationToken);
+                scorecard = ScorecardAnalyzer.AnalyzeInventory(label, rootPath, inventory);
+            }
+            var reports = new List<RequestedReport>();
+            if (commandLine.JsonPath is Presence<string>.Present j)
+            {
+                reports.Add(new(j.Value, Encoding.UTF8.GetBytes(ScorecardWriter.WriteJson(scorecard))));
+            }
+            if (commandLine.MarkdownPath is Presence<string>.Present m)
+            {
+                reports.Add(new(m.Value, Encoding.UTF8.GetBytes(ScorecardWriter.WriteMarkdown(scorecard))));
+            }
+            if (commandLine.HtmlPath is Presence<string>.Present h)
+            {
+                reports.Add(new(h.Value, Encoding.UTF8.GetBytes(ScorecardWriter.WriteHtml(scorecard))));
+            }
+            await AtomicReportWriter.WriteAsync(reports, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await error.WriteLineAsync("CSASSAY-CANCELLED: Scorecard cancelled.", CancellationToken.None).ConfigureAwait(false);
+            return 3;
+        }
+        catch (Exception exception)
+        {
+            await error.WriteLineAsync("CSASSAY-SCORECARD-FAILED: " + DiagnosticPresentation.Sanitize(exception.Message), CancellationToken.None).ConfigureAwait(false);
+            return 3;
+        }
+
+        await output.WriteAsync(ScorecardWriter.WriteText(scorecard).AsMemory(), cancellationToken).ConfigureAwait(false);
+        return 0;
+    }
+
     private static async Task<int> UnknownCommandAsync(
         string command,
         TextWriter error)
@@ -229,11 +317,12 @@ public static class CommandApp
 
             Usage:
               cs-assay doctor [project-or-solution] [--policy path]
-              cs-assay catalog [--profile native|native]
+              cs-assay catalog [--profile native]
               cs-assay explain <rule-id>
               cs-assay check <project-or-solution> [options]
               cs-assay verify <project-or-solution> [options]
               cs-assay assess <project-or-solution> [options]
+              cs-assay scorecard [project-or-solution-or-dir] [--policy path] [--json path] [--markdown path] [--html path]
 
             Options:
               --format <name>  msbuild (default) or text compatibility layout

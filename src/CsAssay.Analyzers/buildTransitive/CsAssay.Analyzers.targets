@@ -1,4 +1,8 @@
 <Project>
+  <!-- Archive policy selects comparison files. Only the project can remove compilation inputs. -->
+  <ItemGroup Condition="'$(CsAssayExcludeArchive)' == 'true'">
+    <Compile Remove="**/_archive/**/*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="$(CsAssayPolicyPath)" Condition="'$(CsAssayPolicyPath)' != ''" />
   </ItemGroup>

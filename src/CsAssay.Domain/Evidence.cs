@@ -174,6 +174,12 @@ public sealed record EvidenceBundle(
     public string PolicyTextSha256 { get; init; } = string.Empty;
     public string FindingIdentityRoot { get; init; } = "policy-directory";
     public VerificationMode VerificationMode { get; init; } = VerificationMode.Unspecified;
+    public ImmutableArray<ArchivedCodeEvidence> ArchivedCode { get; init; } =
+        ImmutableArray<ArchivedCodeEvidence>.Empty;
+    public ProjectScaleAssessment ProjectScale { get; init; } =
+        ProjectScaleAssessment.Unknown;
+    public Presence<ArchiveScorecard> Scorecard { get; init; } =
+        Presence.Missing<ArchiveScorecard>();
 
     public static EvidenceBundle Empty(string input, bool isAuthoritative) => new(
         SchemaVersion: "1.2.0",

@@ -2,7 +2,8 @@ namespace CsAssay.Runner.Tests;
 
 public sealed class DoctorTests
 {
-    [Fact] public async Task Supported_context_reports_separate_facts_without_application_authority()
+    [Fact]
+    public async Task Supported_context_reports_separate_facts_without_application_authority()
     {
         using var fixture = new Context(); var probe = new Probe();
         var before = Directory.GetFiles(fixture.Root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
@@ -55,21 +56,24 @@ public sealed class DoctorTests
         if (failure == "sdk") Assert.Contains("Running runtime: injected .NET 11", result.Output);
     }
 
-    [Fact] public async Task Missing_input_is_a_prerequisite_gap_without_invoking_host_probe()
+    [Fact]
+    public async Task Missing_input_is_a_prerequisite_gap_without_invoking_host_probe()
     {
         using var fixture = new Context(); File.Delete(fixture.Project); var probe = new Probe();
         var result = await fixture.Run(probe);
         Assert.Equal(2, result.Exit); Assert.Contains("CSASSAY-DOCTOR-INPUT-MISSING", result.Output); Assert.Null(probe.Context);
     }
 
-    [Fact] public async Task Execution_failure_is_exit_three_with_final_prerequisite_limit()
+    [Fact]
+    public async Task Execution_failure_is_exit_three_with_final_prerequisite_limit()
     {
         using var fixture = new Context(); var result = await fixture.Run(new Probe { Failure = true });
         Assert.Equal(3, result.Exit); Assert.Contains("CSASSAY-DOCTOR-EXECUTION", result.Error);
         Assert.EndsWith(DoctorCommand.Conclusion + Environment.NewLine, result.Output, StringComparison.Ordinal);
     }
 
-    [Fact] public async Task No_input_form_and_explicit_policy_remain_contextual_prerequisite_checks()
+    [Fact]
+    public async Task No_input_form_and_explicit_policy_remain_contextual_prerequisite_checks()
     {
         using var fixture = new Context(); var probe = new Probe(); using var output = new StringWriter(); using var error = new StringWriter();
         var exit = await DoctorCommand.RunAsync(CommandLine.Parse(["doctor", "--policy", fixture.Policy]), probe, output, error,
@@ -78,7 +82,49 @@ public sealed class DoctorTests
         Assert.Contains("Policy selected: " + fixture.Policy, output.ToString());
     }
 
-    [Theory] [InlineData("--profile", "native")] [InlineData("--html", "x.html")] [InlineData("--json", "x.json")] [InlineData("--invent", "x")]
+    [Fact]
+    public async Task Enterprise_brownfield_context_reports_scale_and_archive_guidance()
+    {
+        using var fixture = new Context(); var probe = new Probe();
+        var projectDir = Path.GetDirectoryName(fixture.Project);
+        Assert.NotNull(projectDir);
+        for (var i = 1; i <= 11; i++)
+        {
+            File.WriteAllText(Path.Combine(projectDir, $"Feature{i}.cs"), $"namespace Sample; public sealed record Feature{i}(int Value);");
+        }
+        var archiveDir = Path.Combine(projectDir, "_archive");
+        Directory.CreateDirectory(archiveDir);
+        File.WriteAllText(Path.Combine(archiveDir, "Legacy.cs"), "namespace Sample; public sealed class Legacy {}");
+        var result = await fixture.Run(probe);
+        Assert.Equal(0, result.Exit);
+        Assert.Contains("Archive directories: _archive", result.Output);
+        Assert.Contains("Project scale: EnterpriseBrownfield (11 active .cs files; 1 archived .cs files; threshold=10; hello-world candidate=no)", result.Output);
+        Assert.Contains("Scale guidance:", result.Output);
+    }
+
+    [Fact]
+    public async Task Missing_policy_still_reports_project_scale_and_archive_guidance()
+    {
+        using var fixture = new Context(); var probe = new Probe();
+        File.Delete(fixture.Policy);
+        var projectDir = Path.GetDirectoryName(fixture.Project);
+        Assert.NotNull(projectDir);
+        for (var i = 1; i <= 11; i++)
+        {
+            File.WriteAllText(Path.Combine(projectDir, $"Item{i}.cs"), $"namespace Sample; public sealed record Item{i}(int Id);");
+        }
+        var result = await fixture.Run(probe);
+        Assert.Equal(2, result.Exit);
+        Assert.Contains("CSASSAY-CONFIG-MISSING", result.Output);
+        Assert.Contains("Project scale: EnterpriseBrownfield (11 active .cs files; 0 archived .cs files; threshold=10; hello-world candidate=no)", result.Output);
+        Assert.Contains("_archive/", result.Output);
+    }
+
+    [Theory]
+    [InlineData("--profile", "native")]
+    [InlineData("--html", "x.html")]
+    [InlineData("--json", "x.json")]
+    [InlineData("--invent", "x")]
     public void Unsupported_doctor_options_remain_usage_errors(string option, string value) =>
         Assert.Throws<ArgumentException>(() => CommandLine.Parse(["doctor", option, value]));
 

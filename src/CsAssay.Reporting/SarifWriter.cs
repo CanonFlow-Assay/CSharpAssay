@@ -81,6 +81,18 @@ public static class SarifWriter
             writer.WriteNumber(
                 "testsSkipped",
                 verdict.Evidence.Tests.Sum(test => test.Skipped));
+            writer.WriteString(
+                "projectScale",
+                verdict.Evidence.ProjectScale.Kind.ToString());
+            writer.WriteNumber(
+                "activeSourceFileCount",
+                verdict.Evidence.ProjectScale.ActiveSourceFileCount);
+            writer.WriteNumber(
+                "archivedSourceFileCount",
+                verdict.Evidence.ProjectScale.ArchivedSourceFileCount);
+            writer.WriteNumber(
+                "brownfieldThreshold",
+                verdict.Evidence.ProjectScale.Threshold);
             writer.WritePropertyName("analyzers");
             writer.WriteStartArray();
             foreach (var analyzer in verdict.Evidence.Analyzers)

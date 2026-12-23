@@ -324,9 +324,13 @@ public static class TestExecutor
         string resultsDirectory)
     {
         var dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
+        var testDirectory = Path.GetDirectoryName(Path.GetFullPath(inputPath)) ??
+            Directory.GetCurrentDirectory();
+        var workingDirectory = TestWorkingDirectory(testDirectory);
         var startInfo = new ProcessStartInfo(
             string.IsNullOrWhiteSpace(dotnetHost) ? "dotnet" : dotnetHost)
         {
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -348,6 +352,19 @@ public static class TestExecutor
         startInfo.ArgumentList.Add("--report-xunit-trx-filename");
         startInfo.ArgumentList.Add("results.trx");
         return startInfo;
+    }
+
+    private static string TestWorkingDirectory(string startDirectory)
+    {
+        for (var dir = new DirectoryInfo(startDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "global.json")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        return startDirectory;
     }
 
     private static int ReadCounter(XElement counters, string name)

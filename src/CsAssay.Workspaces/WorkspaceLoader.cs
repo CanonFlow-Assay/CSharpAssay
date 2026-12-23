@@ -192,15 +192,14 @@ public static class WorkspaceLoader
             var solution = await workspace
                 .OpenSolutionAsync(inputPath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
+            // A solution entry is a build input even when its directory has an archive name.
+            // Exclude comparison projects in the solution itself, never by suppressing diagnostics.
             return solution.Projects
-                .Where(project => string.Equals(
-                    project.Language,
-                    LanguageNames.CSharp,
-                    StringComparison.Ordinal))
+                .Where(project => string.Equals(project.Language, LanguageNames.CSharp, StringComparison.Ordinal))
                 .Select(project => project.FilePath)
                 .OfType<string>()
                 .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToImmutableArray();
         }

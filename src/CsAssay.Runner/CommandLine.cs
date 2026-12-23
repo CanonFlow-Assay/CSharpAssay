@@ -142,7 +142,8 @@ public sealed record CommandLine(
                 _ => throw new ArgumentException("--format must be msbuild or text.")
             },
             showSuppressed,
-            format is Presence<string>.Present) { MarkdownPath = markdown };
+            format is Presence<string>.Present)
+        { MarkdownPath = markdown };
         ValidateCommandShape(result);
         return result;
     }
@@ -190,6 +191,11 @@ public sealed record CommandLine(
                 Has(commandLine.RuleId) =>
                 commandLine.Command +
                     " accepts an input and verification options only.",
+            "scorecard" when
+                Has(commandLine.RuleId) ||
+                Has(commandLine.Profile) ||
+                Has(commandLine.SarifPath) =>
+                "scorecard accepts a project/solution/directory, --policy, --json, --markdown, and --html only.",
             "help" when
                 Has(commandLine.Input) ||
                 Has(commandLine.RuleId) ||

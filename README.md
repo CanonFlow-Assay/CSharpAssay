@@ -14,10 +14,21 @@ MSBuild diagnostics and complete SARIF execution metadata. See the
 [behavior and migration guide](docs/agent-overhaul/boundaries-and-output.md);
 source-bound qualification is recorded separately from implementation.
 
+## Start here
+
+Use SDK 11.0.100 and the `cs-assay` executable from a locally packed and
+installed `CsAssay.Tool` package. In the matching CSharpAssay.Playground
+checkout, follow `docs/walkthrough.md` for a clean package-consumer exercise
+with contextual `doctor`, one refined solution and two negative controls.
+
+- [Adopt CSharpAssay in an application](docs/adoption.md)
+- [Look up CLI commands and receipt fields](docs/cli-reference.md)
+- [Understand functional enforcement](docs/functional-enforcement.md)
+
 ## Build and test
 
-New here? Start with [local-feed adoption and practical rule explanations](docs/adoption.md)
-and the [ExpenseGuard first-change exercise](docs/expenseguard-first-change.md).
+Use the [ExpenseGuard first-change exercise](docs/expenseguard-first-change.md)
+when you need a larger application walkthrough.
 
 Install the exact pinned SDK, then run:
 
@@ -52,17 +63,24 @@ Native union exhaustiveness belongs to the C# compiler. `CSAU0004` reports disca
 
 The removed `migrate --report` command and `CSAU0003` were specific to legacy OneOf/ValueOf representations. Ordinary project-owned domain types remain analyzable.
 
+## Compare a project with earlier source
+
+Run `cs-assay scorecard CSharpAssay.slnx --json score.json --html score.html`
+to measure the active C# sources in this solution. To compare earlier code,
+put copies in an `_archive` directory and exclude those copies from compilation
+in the project. Every compiled file stays in scope, including linked files.
+Use `verify` for an enforcement decision.
+
+The [command reference](docs/cli-reference.md#compare-source-and-choose-an-adoption-mode)
+explains directory estimates, the optional archive baseline and the
+`auto`, `greenfield` and `brownfield` adoption modes.
+
 ## Packages and playground
 
-`CsAssay.Analyzers` and `CsAssay.Tool` target .NET 11 and use version `0.2.0-rc.1`. Analyzer hosts must run .NET 11; older IDE/compiler hosts are unsupported. Local builds do not publish packages.
-
-```sh
-cd ../CSharpAssay.Playground
-./eng/prepare-assay.sh ../CSharpAssay
-./eng/run-assay.sh ../CSharpAssay/src/CsAssay.Runner/bin/Release/net11.0/cs-assay.dll
-./eng/run-gof-crosswalk.sh
-./eng/run-functional-shape.sh
-```
+`CsAssay.Analyzers` and `CsAssay.Tool` target .NET 11 and use version
+`0.2.0-rc.1`. Analyzer hosts must run .NET 11. The playground walkthrough
+uses `--bootstrap-locks` in disposable checkouts and installs the locally
+packed tool from its local feed.
 
 Historical phase-admission documents and stored `0.1.x` evidence describe the earlier toolchain, not fresh .NET 11 validation.
 

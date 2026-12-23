@@ -108,6 +108,7 @@ public sealed class CommandLineTests
         Assert.Equal(0, actual.ExitCode);
         Assert.Equal(expected.Output, actual.Output);
         Assert.Equal(string.Empty, actual.Error);
+        Assert.Contains("cs-assay catalog [--profile native]", actual.Output);
         Assert.Equal(
             1,
             CountOccurrences(

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text;
 using CsAssay.Domain;
 
 namespace CsAssay.Reporting;
@@ -10,43 +9,53 @@ public static class HtmlWriter
 
     public static string Write(AssayVerdict verdict, ImmutableArray<ReportArtifact> artifacts)
     {
-        var report = ReadableReport.From(verdict, artifacts); var builder = new StringBuilder();
-        builder.Append("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n")
-            .Append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
-            .Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">\n")
-            .Append("<title>CSharpAssay report</title>\n<style>body{font:16px system-ui;max-width:80rem;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{border:1px solid #bbb;padding:.45rem;text-align:left;overflow-wrap:anywhere}thead{background:#eee}.table{overflow-x:auto}h1{font-size:1.8rem}</style></head><body>\n")
-            .Append("<h1>CSharpAssay: ").Append(E(report.Headline)).Append("</h1>\n<p>").Append(E(report.Summary)).Append("</p>\n");
+        var report = ReadableReport.From(verdict, artifacts);
+        var destination = artifacts.IsDefault ? "" : Path.GetFileName(artifacts.FirstOrDefault(a => a.Format == "HTML")?.Path);
+        var title = $"CSharpAssay {report.Headline} — {verdict.Evidence.Input}";
+        var builder = ReportPage.Start(string.IsNullOrEmpty(destination) ? title : title + " — " + destination);
+        builder.Append("<h1>CSharpAssay: ").Append(E(report.Headline)).Append("</h1>\n<p>").Append(E(report.Summary)).Append("</p>\n");
         foreach (var table in report.Tables)
         {
-            builder.Append("<h2>").Append(E(table.Title)).Append("</h2>\n");
-            if (table.Rows.IsEmpty) { builder.Append("<p>").Append(E(table.EmptyMessage)).Append("</p>\n"); continue; }
-            Start(table.Headers);
-            foreach (var row in table.Rows) Row(row);
+            if (table.Rows.IsEmpty) { Empty(table.Title, table.EmptyMessage); continue; }
+            Start(table.Title, table.Headers);
+            foreach (var row in table.Rows) Row(table.Headers, row);
             End();
         }
         Findings("Active findings", report.Active); Findings("Accepted suppressed observations", report.Suppressed);
-        builder.Append("<p>This is a recorded evidence summary, not a universal correctness or security proof. Per-file atomic report writing is not a multi-file transaction.</p>\n</body></html>\n");
-        return builder.ToString();
-        void Start(IEnumerable<string> headers)
+        builder.Append("<p>Use the recorded scope and missing evidence to interpret this result. Each report file is written separately.</p>\n");
+        return builder.Append(ReportPage.End).ToString();
+
+        void Empty(string title, string message) =>
+            builder.Append("<h2>").Append(E(title)).Append("</h2>\n<p>").Append(E(message)).Append("</p>\n");
+
+        void Start(string title, IEnumerable<string> headers)
         {
-            builder.Append("<div class=\"table\"><table><thead><tr>");
-            foreach (var header in headers) builder.Append("<th>").Append(E(header)).Append("</th>");
+            builder.Append("<div class=\"table\"><table><caption>").Append(E(title)).Append("</caption><thead><tr>");
+            foreach (var header in headers) builder.Append("<th scope=\"col\">").Append(E(header)).Append("</th>");
             builder.Append("</tr></thead><tbody>\n");
         }
-        void Row(IEnumerable<string> cells)
+        void Row(ImmutableArray<string> headers, ImmutableArray<string> cells)
         {
-            builder.Append("<tr>"); foreach (var cell in cells) builder.Append("<td>").Append(E(cell)).Append("</td>"); builder.Append("</tr>\n");
+            builder.Append("<tr>");
+            for (var i = 0; i < cells.Length; i++)
+            {
+                var code = headers[i] is "Rule" or "Code" or "Fingerprint" or "Digest" or "Path" ||
+                    (i == 1 && cells[0] is "Executable" or "Working directory" or "Arguments (JSON array)");
+                builder.Append(code ? "<td><code>" : "<td>").Append(E(cells[i])).Append(code ? "</code></td>" : "</td>");
+            }
+            builder.Append("</tr>\n");
         }
         void End() => builder.Append("</tbody></table></div>\n");
         void Findings(string title, ImmutableArray<PresentedFinding> items)
         {
-            builder.Append("<h2>").Append(E(title)).Append("</h2>\n");
-            if (items.IsEmpty) { builder.Append("<p>None recorded.</p>\n"); return; }
-            Start(["Rule", "Location", "Effective severity", "Scope", "Message", "Documentation"]);
+            if (items.IsEmpty) { Empty(title, "None recorded."); return; }
+            Start(title, ["Rule", "Location", "Effective severity", "Scope", "Message", "Documentation"]);
             foreach (var item in items)
             {
                 builder.Append("<tr>");
-                foreach (var cell in ReadableReport.FindingCells(item)) builder.Append("<td>").Append(E(cell)).Append("</td>");
+                var cells = ReadableReport.FindingCells(item);
+                builder.Append("<td><code>").Append(E(cells[0])).Append("</code></td>");
+                foreach (var cell in cells.Skip(1)) builder.Append("<td>").Append(E(cell)).Append("</td>");
                 var url = ReadableReport.Documentation(item);
                 builder.Append("<td>").Append(url.Length > 0 ? "<a href=\"" + E(url) + "\">Rule guide</a>" : "Unavailable").Append("</td></tr>\n");
             }

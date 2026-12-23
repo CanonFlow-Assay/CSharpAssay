@@ -276,6 +276,39 @@ public static class JsonEvidenceWriter
         }
 
         writer.WriteEndArray();
+
+        writer.WritePropertyName("archivedCode");
+        writer.WriteStartArray();
+        foreach (var archived in evidence.ArchivedCode)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("path", archived.Path);
+            writer.WriteString("reason", archived.Reason);
+            writer.WriteBoolean("excluded", archived.Excluded);
+            writer.WriteString("sha256", archived.Sha256);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WritePropertyName("projectScale");
+        writer.WriteStartObject();
+        writer.WriteString("kind", ToText(evidence.ProjectScale.Kind));
+        writer.WriteString("effectiveMode", evidence.ProjectScale.EffectiveMode.ToString().ToLowerInvariant());
+        writer.WriteNumber("activeSourceFileCount", evidence.ProjectScale.ActiveSourceFileCount);
+        writer.WriteNumber("archivedSourceFileCount", evidence.ProjectScale.ArchivedSourceFileCount);
+        writer.WriteNumber("threshold", evidence.ProjectScale.Threshold);
+        writer.WriteNumber("projectCount", evidence.ProjectScale.ProjectCount);
+        writer.WriteBoolean("isHelloWorldCandidate", evidence.ProjectScale.IsHelloWorldCandidate);
+        writer.WriteString("guidance", evidence.ProjectScale.Guidance);
+        writer.WriteEndObject();
+
+        if (evidence.Scorecard is Presence<ArchiveScorecard>.Present scorecardPresent)
+        {
+            writer.WritePropertyName("scorecard");
+            using var scorecardDoc = JsonDocument.Parse(ScorecardWriter.WriteJson(scorecardPresent.Value));
+            scorecardDoc.RootElement.WriteTo(writer);
+        }
         writer.WriteEndObject();
     }
 
@@ -373,6 +406,18 @@ public static class JsonEvidenceWriter
 
     private static string ToText(RuleDisposition value) =>
         value.ToString().ToLowerInvariant();
+
+    private static string ToText(ProjectScaleKind value) =>
+        value switch
+        {
+            ProjectScaleKind.Unknown => "unknown",
+            ProjectScaleKind.Greenfield => "greenfield",
+            ProjectScaleKind.EnterpriseBrownfield => "enterpriseBrownfield",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                "Unsupported project scale kind.")
+        };
 
 
 }

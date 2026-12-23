@@ -104,6 +104,22 @@
         "$ref": "#/$defs/parameterNames"
       }
     },
+    "mode": {
+      "enum": [
+        "auto",
+        "greenfield",
+        "brownfield"
+      ]
+    },
+    "archiveDirectories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?![.]{1,2}$)(?!.*[/\\\\:\\u0000])\\S(?:.*\\S)?$"
+      }
+    },
     "suppressions": {
       "type": "array",
       "items": {

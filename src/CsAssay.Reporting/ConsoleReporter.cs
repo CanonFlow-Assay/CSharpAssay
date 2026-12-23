@@ -42,6 +42,20 @@ public static class ConsoleReporter
                 output.WriteLine("test " + test.Outcome + " " + DiagnosticPresentation.Sanitize(test.Input) + " (" + test.Passed +
                     " passed, " + test.Failed + " failed, " + test.Skipped + " skipped)");
             }
+            if (verdict.Evidence.ProjectScale.Kind != ProjectScaleKind.Unknown)
+            {
+                output.WriteLine("scale " + verdict.Evidence.ProjectScale.Kind +
+                    " (" + verdict.Evidence.ProjectScale.ActiveSourceFileCount + " active, " +
+                    verdict.Evidence.ProjectScale.ArchivedSourceFileCount + " archived .cs files; threshold=" +
+                    verdict.Evidence.ProjectScale.Threshold + "): " +
+                    DiagnosticPresentation.Sanitize(verdict.Evidence.ProjectScale.Guidance));
+            }
+        }
+        else if (verdict.Evidence.ProjectScale.Kind == ProjectScaleKind.EnterpriseBrownfield ||
+                 !verdict.Evidence.ArchivedCode.IsDefaultOrEmpty)
+        {
+            output.WriteLine("cs-assay : note CSASSAY-SCALE: " +
+                DiagnosticPresentation.Sanitize(verdict.Evidence.ProjectScale.Guidance));
         }
         output.WriteLine(DiagnosticPresentation.Summary(verdict));
     }

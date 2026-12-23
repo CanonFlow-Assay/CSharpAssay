@@ -89,6 +89,17 @@ public sealed class PolicyEvaluation
                 throw new InvalidDataException("Duplicate or conflicting suppression grant: " + grant.RuleId + "/" + grant.Fingerprint);
             }
         }
+
+        if (!policy.ArchiveDirectories.IsDefaultOrEmpty)
+        {
+            foreach (var directory in policy.ArchiveDirectories)
+            {
+                if (!ArchivePaths.IsValidDirectoryName(directory))
+                {
+                    throw new InvalidDataException("Archive directories must be single directory names without path separators: " + directory);
+                }
+            }
+        }
     }
 
     public BoundaryDecision Classify(string project, string namespaceName, bool hasSourceLocation, bool declaresCoreNamespace)
